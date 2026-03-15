@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SWIPE Connect — Wound Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #F8F9FC; --surface: #FFFFFF; --border: #E8ECF2; --text: #0F1623; --muted: #6B7A99;
+    --accent: #2563EB;
+    --green: #059669; --green-bg: #ECFDF5; --green-border: #A7F3D0;
+    --yellow: #D97706; --yellow-bg: #FFFBEB; --yellow-border: #FDE68A;
+    --red: #DC2626; --red-bg: #FEF2F2; --red-border: #FECACA;
+    --admin-bg: #0B0F1A; --admin-surface: #141927; --admin-border: #1E2740;
+    --admin-text: #E2E8F0; --admin-muted: #64748B;
+  }
+  body { font-family: 'Sora', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.4)} }
+
+  .loading-screen { min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px; }
+  .spin-icon { width:40px;height:40px;stroke:var(--accent);fill:none;animation:spin 1s linear infinite; }
+  .loading-screen p { font-size:14px;color:var(--muted);font-weight:500; }
+
+  .auth-wrap { min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(135deg,#EFF6FF 0%,#F8F9FC 60%,#F0FDF4 100%); }
+  .auth-card { width:100%;max-width:380px; }
+  .auth-logo { text-align:center;margin-bottom:32px; }
+  .auth-logo-icon { width:56px;height:56px;background:var(--accent);border-radius:16px;display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px;box-shadow:0 8px 24px rgba(37,99,235,.25); }
+  .auth-logo-icon svg { width:28px;height:28px;stroke:white;fill:none;stroke-width:2; }
+  .auth-logo h1 { font-size:24px;font-weight:800;letter-spacing:-.5px; }
+  .auth-logo h1 span { color:var(--accent); }
+  .auth-logo p { font-size:13px;color:var(--muted);margin-top:4px; }
+  .auth-box { background:white;border-radius:20px;border:1px solid var(--border);padding:24px;box-shadow:0 4px 24px rgba(0,0,0,.06); }
+  .tab-row { display:flex;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:20px; }
+  .tab-btn { flex:1;padding:8px;font-size:13px;font-weight:600;border:none;border-radius:9px;cursor:pointer;transition:all .2s;background:transparent;color:var(--muted);font-family:'Sora',sans-serif; }
+  .tab-btn.active { background:white;color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.1); }
+  .field { margin-bottom:14px; }
+  .field label { display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px; }
+  .field input { width:100%;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:11px 14px;font-size:14px;font-family:'Sora',sans-serif;color:var(--text);outline:none;transition:border-color .2s; }
+  .field input:focus { border-color:var(--accent);background:white; }
+  .field-row { position:relative; }
+  .field-row input { padding-right:42px; }
+  .eye-btn { position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--muted);padding:4px;display:flex; }
+  .auth-btn { width:100%;background:var(--accent);color:white;border:none;border-radius:12px;padding:13px;font-size:14px;font-weight:700;font-family:'Sora',sans-serif;cursor:pointer;transition:background .2s;display:flex;align-items:center;justify-content:center;gap:8px; }
+  .auth-btn:hover { background:#1D4ED8; }
+  .auth-btn:disabled { opacity:.6;cursor:not-allowed; }
+  .auth-btn svg { width:16px;height:16px;stroke:white;fill:none; }
+  .auth-error { background:var(--red-bg);color:var(--red);font-size:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--red-border);margin-bottom:12px; }
+  .auth-hint { text-align:center;font-size:11px;color:var(--muted);margin-top:12px; }
+
+  .nav { background:white;border-bottom:1px solid var(--border);padding:0 20px;height:58px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;box-shadow:0 1px 8px rgba(0,0,0,.04); }
+  .nav-brand { display:flex;align-items:center;gap:8px; }
+  .nav-brand svg { width:20px;height:20px;stroke:var(--accent);fill:none;stroke-width:2; }
+  .nav-brand .brand { font-size:17px;font-weight:800;letter-spacing:-.5px; }
+  .nav-brand .brand span { color:var(--accent); }
+  .nav-right { display:flex;align-items:center;gap:10px; }
+  .nav-user { font-size:12px;color:var(--muted);font-weight:500; }
+  .logout-btn { background:none;border:1px solid var(--border);cursor:pointer;color:var(--muted);padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;font-family:'Sora',sans-serif;display:flex;align-items:center;gap:5px;transition:all .2s; }
+  .logout-btn:hover { color:var(--red);border-color:var(--red-border); }
+  .logout-btn svg { width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2; }
+  .db-badge { display:flex;align-items:center;gap:5px;font-size:10px;font-weight:600;color:#059669; }
+  .db-dot { width:6px;height:6px;border-radius:50%;background:#34D399; }
+
+  .page { max-width:480px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:14px; }
+
+  .status-card { border-radius:22px;border:2px solid;padding:28px 24px;text-align:center;transition:all .4s; }
+  .status-card.green { background:var(--green-bg);border-color:var(--green-border); }
+  .status-card.yellow { background:var(--yellow-bg);border-color:var(--yellow-border); }
+  .status-card.red { background:var(--red-bg);border-color:var(--red-border); }
+  .s-icon { width:76px;height:76px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-bottom:14px; }
+  .status-card.green .s-icon { background:rgba(5,150,105,.12); }
+  .status-card.yellow .s-icon { background:rgba(217,119,6,.12);animation:pulse 2s infinite; }
+  .status-card.red .s-icon { background:rgba(220,38,38,.12);animation:pulse 1s infinite; }
+  .s-icon svg { width:38px;height:38px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round; }
+  .status-card.green .s-icon svg { stroke:var(--green); }
+  .status-card.yellow .s-icon svg { stroke:var(--yellow); }
+  .status-card.red .s-icon svg { stroke:var(--red); }
+  .s-title { font-size:24px;font-weight:800;letter-spacing:-.5px;margin-bottom:6px; }
+  .status-card.green .s-title { color:var(--green); }
+  .status-card.yellow .s-title { color:var(--yellow); }
+  .status-card.red .s-title { color:var(--red); }
+  .s-sub { font-size:13px;color:var(--muted);line-height:1.6; }
+  .alert-list { margin-top:14px;display:flex;flex-direction:column;gap:6px; }
+  .alert-item { display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.7);padding:9px 13px;border-radius:10px;font-size:13px;font-weight:500; }
+  .dot { width:8px;height:8px;border-radius:50%;flex-shrink:0; }
+  .dot.red { background:var(--red); }
+  .dot.yellow { background:var(--yellow); }
+  .dot.green { background:var(--green); }
+
+  .emrg-btn { width:100%;background:var(--red);color:white;border:none;border-radius:16px;padding:17px;font-size:15px;font-weight:700;font-family:'Sora',sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px;transition:background .2s;box-shadow:0 6px 20px rgba(220,38,38,.3); }
+  .emrg-btn:hover { background:#B91C1C; }
+  .emrg-btn svg { width:20px;height:20px;stroke:white;fill:none;stroke-width:2; }
+  .emrg-confirm { background:var(--red);border-radius:16px;padding:22px;color:white; }
+  .emrg-confirm h4 { font-size:16px;font-weight:700;margin-bottom:6px; }
+  .emrg-confirm p { font-size:13px;color:rgba(255,255,255,.8);margin-bottom:18px;line-height:1.5; }
+  .emrg-btns { display:flex;gap:10px; }
+  .emrg-cancel { flex:1;background:rgba(255,255,255,.15);border:none;border-radius:12px;padding:13px;font-size:13px;font-weight:600;color:white;font-family:'Sora',sans-serif;cursor:pointer; }
+  .emrg-yes { flex:1;background:white;border:none;border-radius:12px;padding:13px;font-size:13px;font-weight:700;color:var(--red);font-family:'Sora',sans-serif;cursor:pointer; }
+  .emrg-active { background:var(--red);border-radius:16px;padding:22px;color:white;text-align:center; }
+  .pulse-row { display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:6px; }
+  .pulse-dot { width:10px;height:10px;background:white;border-radius:50%;animation:pulse 1s infinite; }
+  .emrg-active h4 { font-size:16px;font-weight:700; }
+  .emrg-active p { font-size:12px;color:rgba(255,255,255,.75);margin-top:5px; }
+  .emrg-dismiss { background:none;border:none;color:rgba(255,255,255,.6);font-size:11px;text-decoration:underline;cursor:pointer;margin-top:12px;font-family:'Sora',sans-serif; }
+
+  .card { background:white;border-radius:20px;border:1px solid var(--border);overflow:hidden; }
+  .card-head { padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between; }
+  .card-head h3 { font-size:15px;font-weight:700; }
+  .card-head span { font-size:11px;color:var(--muted); }
+  .card-body { padding:18px 20px;display:flex;flex-direction:column;gap:22px; }
+  .sensor-top { display:flex;justify-content:space-between;align-items:center;margin-bottom:10px; }
+  .sensor-label { display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600; }
+  .sensor-label svg { width:16px;height:16px;fill:none;stroke-width:2; }
+  .sensor-val { display:flex;align-items:center;gap:5px; }
+  .sensor-num { font-size:15px;font-weight:700;font-family:'JetBrains Mono',monospace; }
+  .sensor-unit { font-size:11px;color:var(--muted); }
+  .badge { font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px; }
+  .badge.normal { background:var(--green-bg);color:var(--green); }
+  .badge.watch { background:var(--yellow-bg);color:var(--yellow); }
+  .badge.high { background:var(--red-bg);color:var(--red); }
+  input[type=range] { -webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:3px;outline:none;cursor:pointer;background:#E5E7EB; }
+  input[type=range].ph { accent-color:#7C3AED; }
+  input[type=range].temp { accent-color:#EA580C; }
+  input[type=range].prot { accent-color:#2563EB; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:white;border:2.5px solid;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer; }
+  input[type=range].ph::-webkit-slider-thumb { border-color:#7C3AED; }
+  input[type=range].temp::-webkit-slider-thumb { border-color:#EA580C; }
+  input[type=range].prot::-webkit-slider-thumb { border-color:#2563EB; }
+  .slider-labels { display:flex;justify-content:space-between;margin-top:5px;font-size:10px;color:var(--muted); }
+  .save-btn { width:100%;background:var(--accent);color:white;border:none;border-radius:12px;padding:14px;font-size:14px;font-weight:700;font-family:'Sora',sans-serif;cursor:pointer;transition:background .2s;display:flex;align-items:center;justify-content:center;gap:8px; }
+  .save-btn:hover { background:#1D4ED8; }
+  .save-btn:disabled { opacity:.6;cursor:not-allowed; }
+  .save-btn svg { width:16px;height:16px;stroke:white;fill:none; }
+  .save-ok { width:100%;background:var(--green-bg);color:var(--green);border:1.5px solid var(--green-border);border-radius:12px;padding:14px;font-size:14px;font-weight:700;text-align:center; }
+
+  .hist-toggle { width:100%;background:white;border:1px solid var(--border);border-radius:20px;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-family:'Sora',sans-serif; }
+  .hist-toggle .left { display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700; }
+  .hist-toggle .left svg { width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:2; }
+  .chev { width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s; }
+  .chev.open { transform:rotate(90deg); }
+  .hist-body { background:white;border:1px solid var(--border);border-top:none;border-radius:0 0 20px 20px;margin-top:-20px; }
+  .hist-inner { padding:20px 16px 16px;display:flex;flex-direction:column;gap:8px; }
+  .h-item { border-radius:12px;border:1px solid;padding:11px 14px;display:flex;align-items:center;justify-content:space-between; }
+  .h-item.green { background:var(--green-bg);border-color:var(--green-border); }
+  .h-item.yellow { background:var(--yellow-bg);border-color:var(--yellow-border); }
+  .h-item.red { background:var(--red-bg);border-color:var(--red-border); }
+  .h-status { font-size:12px;font-weight:700; }
+  .h-status.green { color:var(--green); }
+  .h-status.yellow { color:var(--yellow); }
+  .h-status.red { color:var(--red); }
+  .h-time { font-size:10px;color:var(--muted);margin-top:2px; }
+  .h-vals { font-size:10px;color:var(--muted); }
+  .h-score { font-size:12px;font-weight:700;font-family:'JetBrains Mono',monospace; }
+  .empty-hist { text-align:center;padding:28px;color:var(--muted);font-size:13px; }
+
+  /* ADMIN */
+  .admin-body { background:var(--admin-bg);min-height:100vh; }
+  .admin-nav { background:var(--admin-surface);border-bottom:1px solid var(--admin-border);padding:0 20px;height:58px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100; }
+  .admin-brand { display:flex;align-items:center;gap:8px; }
+  .admin-brand svg { width:20px;height:20px;stroke:#60A5FA;fill:none;stroke-width:2; }
+  .admin-brand .brand { font-size:17px;font-weight:800;color:var(--admin-text);letter-spacing:-.5px; }
+  .admin-brand .brand span { color:#60A5FA; }
+  .admin-pill { font-size:10px;font-weight:700;background:#1D4ED8;color:white;padding:3px 9px;border-radius:20px; }
+  .admin-nav-r { display:flex;align-items:center;gap:8px; }
+  .refresh-btn { background:var(--admin-border);border:none;color:var(--admin-text);font-size:12px;padding:7px 14px;border-radius:8px;cursor:pointer;font-family:'Sora',sans-serif;font-weight:600;transition:background .2s; }
+  .refresh-btn:hover { background:#2E3A5C; }
+  .admin-logout { background:none;border:1px solid var(--admin-border);color:var(--admin-muted);cursor:pointer;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:5px;font-family:'Sora',sans-serif;transition:all .2s; }
+  .admin-logout:hover { color:#F87171;border-color:rgba(248,113,113,.3); }
+  .admin-logout svg { width:13px;height:13px;stroke:currentColor;fill:none; }
+  .admin-tabs { background:var(--admin-surface);border-bottom:1px solid var(--admin-border);padding:12px 20px;display:flex;gap:6px; }
+  .a-tab { background:none;border:none;color:var(--admin-muted);font-size:13px;font-weight:600;padding:8px 16px;border-radius:10px;cursor:pointer;font-family:'Sora',sans-serif;transition:all .2s; }
+  .a-tab.active { background:#1D4ED8;color:white; }
+  .admin-page { max-width:900px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:14px; }
+
+  .stats-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:10px; }
+  .stat-c { background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:18px;padding:18px;text-align:center; }
+  .stat-v { font-size:32px;font-weight:800;font-family:'JetBrains Mono',monospace; }
+  .stat-v.norm { color:var(--admin-text); }
+  .stat-v.danger { color:#F87171; }
+  .stat-lbl { font-size:11px;color:var(--admin-muted);margin-top:4px;text-transform:uppercase;letter-spacing:.5px; }
+
+  .p-card { background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:20px;overflow:hidden; }
+  .p-card-head { padding:16px 20px;border-bottom:1px solid var(--admin-border);display:flex;align-items:center;justify-content:space-between; }
+  .p-card-head h3 { font-size:15px;font-weight:700;color:var(--admin-text); }
+  .p-card-head span { font-size:11px;color:var(--admin-muted); }
+  .pat-row { padding:14px 20px;border-bottom:1px solid var(--admin-border);cursor:pointer;transition:background .2s;display:flex;align-items:center;justify-content:space-between; }
+  .pat-row:last-child { border-bottom:none; }
+  .pat-row:hover { background:rgba(255,255,255,.03); }
+  .pat-row.emrg-row { background:rgba(220,38,38,.1); animation: blink-emrg 1.2s infinite alternate; border: 1px solid rgba(220,38,38,0.3); }
+  .pat-row.emrg-row:hover { background:rgba(220,38,38,.2); }
+  @keyframes blink-emrg { 0% { background: rgba(220,38,38,.05); border-color: transparent; } 100% { background: rgba(220,38,38,.2); border-color: rgba(220,38,38,.5); } }
+  .pat-l { display:flex;align-items:center;gap:12px; }
+  .pat-rank { width:28px;height:28px;border-radius:8px;background:var(--admin-border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--admin-muted);font-family:'JetBrains Mono',monospace; }
+  .pat-rank.top { background:rgba(220,38,38,.25);color:#F87171; }
+  .live-dot { width:10px;height:10px;border-radius:50%;flex-shrink:0; }
+  .live-dot.green { background:#34D399; }
+  .live-dot.yellow { background:#FBBF24; }
+  .live-dot.red { background:#F87171; }
+  .live-dot.emrg { background:#F87171;animation:pulse .8s infinite; }
+  .pat-info h4 { font-size:13px;font-weight:700;color:var(--admin-text);display:flex;align-items:center;gap:6px;flex-wrap:wrap; }
+  .e-badge { font-size:10px;font-weight:700;background:rgba(220,38,38,.2);color:#F87171;padding:2px 7px;border-radius:6px; }
+  .pat-info p { font-size:11px;color:var(--admin-muted);margin-top:2px; }
+  .pat-r { display:flex;align-items:center;gap:14px; }
+  .pat-st { font-size:12px;font-weight:700; }
+  .pat-st.green { color:#34D399; }
+  .pat-st.yellow { color:#FBBF24; }
+  .pat-st.red { color:#F87171; }
+  .pat-sc { font-size:11px;color:var(--admin-muted);margin-top:2px;text-align:right;font-family:'JetBrains Mono',monospace; }
+  .achev { width:14px;height:14px;stroke:var(--admin-muted);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s;flex-shrink:0; }
+  .achev.open { transform:rotate(90deg); }
+  .pat-detail { background:rgba(255,255,255,.025);border-top:1px solid var(--admin-border);padding:16px 20px; }
+  .detail-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px; }
+  .d-metric { border-radius:12px;border:1px solid;padding:13px;text-align:center; }
+  .d-metric.ok { background:rgba(5,150,105,.1);border-color:rgba(5,150,105,.3); }
+  .d-metric.bad { background:rgba(220,38,38,.1);border-color:rgba(220,38,38,.3); }
+  .d-val { font-size:20px;font-weight:800;font-family:'JetBrains Mono',monospace; }
+  .d-metric.ok .d-val { color:#34D399; }
+  .d-metric.bad .d-val { color:#F87171; }
+  .d-lbl { font-size:10px;color:var(--admin-muted);margin-top:4px; }
+  .d-alert { display:flex;align-items:center;gap:7px;background:rgba(220,38,38,.1);border:1px solid rgba(220,38,38,.25);border-radius:10px;padding:9px 13px;font-size:12px;color:#FCA5A5;margin-top:7px; }
+  .d-alert svg { width:12px;height:12px;stroke:#F87171;fill:none;flex-shrink:0; }
+  .no-patients { text-align:center;padding:48px 20px;color:var(--admin-muted); }
+  .no-patients p { font-size:13px;margin-top:8px; }
+
+  .ai-hero { background:linear-gradient(135deg,#1E3A8A 0%,#1D4ED8 60%,#2563EB 100%);border-radius:22px;padding:26px;color:white; }
+  .ai-hero-top { display:flex;align-items:center;gap:12px;margin-bottom:8px; }
+  .ai-icon { width:42px;height:42px;background:rgba(255,255,255,.15);border-radius:12px;display:flex;align-items:center;justify-content:center; }
+  .ai-icon svg { width:22px;height:22px;stroke:white;fill:none;stroke-width:2; }
+  .ai-hero h3 { font-size:20px;font-weight:800; }
+  .ai-hero p { font-size:13px;color:rgba(255,255,255,.75);line-height:1.6;margin-bottom:18px; }
+  .ai-run-btn { display:inline-flex;align-items:center;gap:8px;background:white;color:#1D4ED8;border:none;border-radius:12px;padding:11px 22px;font-size:13px;font-weight:700;font-family:'Sora',sans-serif;cursor:pointer;transition:transform .1s; }
+  .ai-run-btn:hover { transform:scale(1.02); }
+  .ai-run-btn:disabled { opacity:.6;cursor:not-allowed;transform:none; }
+  .ai-run-btn svg { width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2; }
+  .ai-result { background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:20px;padding:22px; }
+  .ai-result-head { display:flex;align-items:center;gap:8px;margin-bottom:14px; }
+  .ai-rdot { width:8px;height:8px;background:#34D399;border-radius:50%; }
+  .ai-result-head h4 { font-size:14px;font-weight:700;color:var(--admin-text); }
+  .ai-text { font-size:13px;color:#94A3B8;line-height:1.8;white-space:pre-wrap; }
+  .ai-pats { background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:20px;padding:18px 20px; }
+  .ai-pats h4 { font-size:14px;font-weight:700;color:var(--admin-text);margin-bottom:12px; }
+  .ai-pat { display:flex;align-items:center;justify-content:space-between;padding:8px 0; }
+  .ai-pat+.ai-pat { border-top:1px solid var(--admin-border); }
+  .ai-pat-l { display:flex;align-items:center;gap:9px;font-size:13px;color:var(--admin-text); }
+  .ai-emrg { font-size:10px;font-weight:700;color:#F87171; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+  const SUPA_URL = 'https://imbtntghmvfmzroiglen.supabase.co';
+  const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltYnRudGdobXZmbXpyb2lnbGVuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0MTI4OTMsImV4cCI6MjA4ODk4ODg5M30.kqz7iyVAYMHZedl_HW-KN6FczyzabsoAJURqOCgvtBE';
+  const db = supabase.createClient(SUPA_URL, SUPA_KEY);
+</script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+const hashPass = p => btoa(unescape(encodeURIComponent(p + '_swipe_2024')));
+const sc = s => s==='RED'?'red':s==='YELLOW'?'yellow':'green';
+const sl = s => s==='RED'?'Infection Likely':s==='YELLOW'?'Monitor Closely':'Healing Well';
+const ss = s => s==='RED'?'Possible infection detected. Please contact your care team right away.':
+                s==='YELLOW'?'Some markers are elevated. Keep monitoring and rest well.':
+                'Your wound is showing healthy healing signs. Keep it up!';
+
+const Shield    = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>;
+const CheckOk   = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>;
+const TriWarn   = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>;
+const Pulse     = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>;
+const Phone     = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13 19.79 19.79 0 0 1 1.62 4.4 2 2 0 0 1 3.6 2.18h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 9a16 16 0 0 0 6 6l.92-.92a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>;
+const Drop      = () => <svg viewBox="0 0 24 24" fill="none" stroke="#7C3AED" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>;
+const Therm     = () => <svg viewBox="0 0 24 24" fill="none" stroke="#EA580C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>;
+const Radio     = () => <svg viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>;
+const ClockIcon = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>;
+const EyeI      = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>;
+const EyeOff    = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>;
+const SignOut   = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
+const PersonIcon= () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+const ChartBar  = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>;
+const Spinner   = ({cls}) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls||''}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>;
+const SmWarn    = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>;
+const SaveIcon  = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
+
+function App() {
+  const [user,setUser]           = useState(null);
+  const [view,setView]           = useState('loading');
+  const [mode,setMode]           = useState('login');
+  const [uname,setUname]         = useState('');
+  const [pass,setPass]           = useState('');
+  const [fullName,setFullName]   = useState('');
+  const [showPw,setShowPw]       = useState(false);
+  const [authErr,setAuthErr]     = useState('');
+  const [authBusy,setAuthBusy]   = useState(false);
+  const [ph,setPh]               = useState(5.5);
+  const [temp,setTemp]           = useState(36.8);
+  const [prot,setProt]           = useState(20);
+  const [score,setScore]         = useState(0);
+  const [status,setStatus]       = useState('GREEN');
+  const [alerts,setAlerts]       = useState([]);
+  const [hist,setHist]           = useState([]);
+  const [histOpen,setHistOpen]   = useState(false);
+  const [saveMsg,setSaveMsg]     = useState('');
+  const [saveBusy,setSaveBusy]   = useState(false);
+  const [emrg,setEmrg]           = useState('none');
+  const [patients,setPatients]   = useState([]);
+  const [selPat,setSelPat]       = useState(null);
+  const [aTab,setATab]           = useState('priority');
+  const [aiText,setAiText]       = useState('');
+  const [aiLoad,setAiLoad]       = useState(false);
+  const [lastRef,setLastRef]     = useState(null);
+
+  useEffect(() => { setTimeout(() => setView('auth'), 700); }, []);
+
+  useEffect(() => {
+    let s=0; let a=[];
+    if(ph>7.2){s+=30;a.push('High wound pH — possible alkaline shift');}
+    else if(ph>6.8) s+=10;
+    if(temp>38.0){s+=25;a.push('Elevated temperature — possible inflammation');}
+    else if(temp>37.5) s+=10;
+    if(prot>75){s+=15;a.push('High tissue activity — watch for breakdown');}
+    setScore(s); setAlerts(a);
+    setStatus(s>=45?'RED':s>=25?'YELLOW':'GREEN');
+  }, [ph,temp,prot]);
+
+  const doAuth = async () => {
+    setAuthErr(''); setAuthBusy(true);
+    if(!uname.trim()||!pass.trim()){setAuthErr('Please fill in all fields.');setAuthBusy(false);return;}
+    if(uname.trim().toLowerCase()==='admin'&&pass==='admin123'){
+      setUser({id:'admin',name:'Admin',role:'admin'});setView('admin');setAuthBusy(false);return;
+    }
+    try {
+      if(mode==='login'){
+        const {data,error} = await db.from('users').select('*').eq('username',uname.trim().toLowerCase()).single();
+        if(error||!data){setAuthErr('Account not found. Please sign up first.');setAuthBusy(false);return;}
+        if(data.password_hash!==hashPass(pass)){setAuthErr('Incorrect password.');setAuthBusy(false);return;}
+        setUser({id:data.id,name:data.name,role:'patient',username:data.username});
+        setView('patient');
+      } else {
+        if(!fullName.trim()){setAuthErr('Please enter your full name.');setAuthBusy(false);return;}
+        const {data:ex} = await db.from('users').select('id').eq('username',uname.trim().toLowerCase()).single();
+        if(ex){setAuthErr('Username already taken. Try another.');setAuthBusy(false);return;}
+        const uid='p_'+Date.now();
+        const {error} = await db.from('users').insert({id:uid,username:uname.trim().toLowerCase(),name:fullName.trim(),password_hash:hashPass(pass),role:'patient'});
+        if(error){setAuthErr('Sign up failed: '+error.message);setAuthBusy(false);return;}
+        setUser({id:uid,name:fullName.trim(),role:'patient',username:uname.trim().toLowerCase()});
+        setView('patient');
+      }
+    } catch(e){setAuthErr('Connection error. Check your internet.');}
+    setAuthBusy(false);
+  };
+
+  const logout = () => {
+    setUser(null);setView('auth');setUname('');setPass('');setFullName('');
+    setAuthErr('');setEmrg('none');setHist([]);setPatients([]);setAiText('');
+  };
+
+  const saveReading = useCallback(async (u,isEmergency=false) => {
+    if(!u||u.role!=='patient') return;
+    const r = {id:Date.now(),user_id:u.id,user_name:u.name,timestamp:new Date().toISOString(),ph,temp,prot,score,status,alerts,emergency:isEmergency};
+    await db.from('readings').insert(r);
+    await loadHist(u);
+  }, [ph,temp,prot,score,status,alerts]);
+
+  const loadHist = async (u) => {
+    if(!u) return;
+    const {data} = await db.from('readings').select('*').eq('user_id',u.id).order('id',{ascending:false}).limit(15);
+    setHist(data||[]);
+  };
+
+  const handleSave = async () => {
+    setSaveBusy(true);
+    await saveReading(user,false);
+    setSaveMsg('Saved!'); setTimeout(()=>setSaveMsg(''),2500);
+    setSaveBusy(false);
+  };
+
+  const autoRef = useRef(null);
+  useEffect(() => {
+    if(user&&user.role==='patient'){
+      loadHist(user);
+      autoRef.current = setInterval(()=>saveReading(user),30000);
+      return ()=>clearInterval(autoRef.current);
+    }
+  },[user]);
+
+  const triggerEmrg = async () => {
+    setEmrg('active');
+    await db.from('emergencies').insert({
+      id:'emrg_'+user.id+'_'+Date.now(),patient_id:user.id,patient_name:user.name,
+      timestamp:new Date().toISOString(),status,score,ph,temp,prot,resolved:false
+    });
+    await saveReading(user,true);
+  };
+
+  const loadPatients = async () => {
+    // get all users
+    const {data:users} = await db.from('users').select('*');
+    if(!users || !users.length){
+      setPatients([]);
+      setLastRef(new Date());
+      return;
+    }
+
+    // get latest readings
+    const {data:rdgs} = await db.from('readings').select('*').order('timestamp',{ascending:false});
+    
+    const latest = [];
+    users.forEach(u=>{
+      if(u.role === 'admin') return;
+      const r = rdgs?.find(x => x.user_id === u.id);
+      if(r){
+        latest.push(r);
+      } else {
+        // user exists but no readings yet
+        latest.push({
+          user_id:u.id,
+          user_name:u.name,
+          status:'GREEN',
+          score:0,
+          ph:'-',
+          temp:'-',
+          prot:'-',
+          timestamp:new Date().toISOString()
+        });
+      }
+    });
+
+    const since=new Date(Date.now()-3600000).toISOString();
+    const {data:emergs} = await db.from('emergencies').select('patient_id').eq('resolved',false).gte('timestamp',since);
+    const emerSet=new Set((emergs||[]).map(e=>e.patient_id));
+    const sorted = latest.map(p=>({...p,emergency:emerSet.has(p.user_id)}))
+      .sort((a,b)=>{
+        // First priority: Emergencies
+        if(a.emergency&&!b.emergency) return -1;
+        if(!a.emergency&&b.emergency) return 1;
+        
+        // Second priority: Status Severity
+        const r=s=>s==='RED'?2:s==='YELLOW'?1:0;
+        const statusDiff = r(b.status)-r(a.status);
+        if (statusDiff !== 0) return statusDiff;
+        
+        // Third priority: Score Severity
+        return b.score-a.score;
+      });
+    setPatients(sorted); setLastRef(new Date());
+  };
+
+  useEffect(() => {
+    if(view==='admin'){loadPatients();const t=setInterval(loadPatients,10000);return()=>clearInterval(t);}
+  },[view]);
+
+  const runAI = async () => {
+    setAiLoad(true);setAiText('');
+    const summary = patients.map((p,i)=>`${i+1}. ${p.user_name} — Status: ${p.status}, Score: ${p.score}/70, pH: ${p.ph}, Temp: ${p.temp}°C, Tissue Activity: ${p.prot} RFU${p.emergency?' ⚠️ EMERGENCY':''}, Last: ${new Date(p.timestamp).toLocaleString()}`).join('\n');
+    try {
+      const resp = await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST',headers:{
+  'Content-Type':'application/json',
+  'x-api-key':'YOUR_ANTHROPIC_API_KEY',
+  'anthropic-version':'2023-06-01'
+},
+        body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,messages:[{role:'user',content:`You are an AI clinical manager for SWIPE Connect, a smart wound infection monitoring system for home patients. Biomarkers: wound pH (normal 4.5–6.8), temperature (normal <37.5°C), tissue activity/protease (normal <50 RFU).\n\nCurrent patient data:\n${summary}\n\nProvide:\n1. Top 2–3 patients needing immediate attention and why\n2. Concerning trends across the group\n3. Specific actions per high-priority patient\n\nBe clinical, concise, actionable. Max 250 words.`}]})
+      });
+      const data = await resp.json();
+      const t=(data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n');
+      setAiText(t||'No analysis returned.');
+    } catch { setAiText('Unable to reach AI. Check your connection.'); }
+    setAiLoad(false);
+  };
+
+  /* LOADING */
+  if(view==='loading') return (
+    <div className="loading-screen">
+      <svg className="spin-icon" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+      <p>Connecting to SWIPE Connect…</p>
+    </div>
+  );
+
+  /* AUTH */
+  if(view==='auth') return (
+    <div className="auth-wrap">
+      <div className="auth-card">
+        <div className="auth-logo">
+          <div className="auth-logo-icon"><Shield /></div>
+          <h1>SWIPE <span>Connect</span></h1>
+          <p>Smart Wound Infection Monitor</p>
+        </div>
+        <div className="auth-box">
+          <div className="tab-row">
+            <button className={`tab-btn ${mode==='login'?'active':''}`} onClick={()=>{setMode('login');setAuthErr('');}}>Sign In</button>
+            <button className={`tab-btn ${mode==='signup'?'active':''}`} onClick={()=>{setMode('signup');setAuthErr('');}}>Sign Up</button>
+          </div>
+          {mode==='signup'&&<div className="field"><label>Full Name</label><input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Your full name"/></div>}
+          <div className="field"><label>Username</label><input value={uname} onChange={e=>setUname(e.target.value)} placeholder="Enter username"/></div>
+          <div className="field"><label>Password</label>
+            <div className="field-row">
+              <input type={showPw?'text':'password'} value={pass} onChange={e=>setPass(e.target.value)} placeholder="Enter password" onKeyDown={e=>e.key==='Enter'&&doAuth()}/>
+              <button className="eye-btn" onClick={()=>setShowPw(!showPw)}>{showPw?<EyeOff/>:<EyeI/>}</button>
+            </div>
+          </div>
+          {authErr&&<div className="auth-error">{authErr}</div>}
+          <button className="auth-btn" onClick={doAuth} disabled={authBusy}>
+            {authBusy?<><Spinner cls="spin"/>Please wait…</>:(mode==='login'?'Sign In':'Create Account')}
+          </button>
+          <p className="auth-hint">Admin: username <b>admin</b> / password <b>admin123</b></p>
+        </div>
+      </div>
+    </div>
+  );
+
+  /* PATIENT */
+  if(view==='patient') return (
+    <div>
+      <nav className="nav">
+        <div className="nav-brand"><Shield/><span className="brand">SWIPE <span>Connect</span></span></div>
+        <div className="nav-right">
+          <div className="db-badge"><div className="db-dot"></div>Live DB</div>
+          <span className="nav-user">Hi, {user?.name?.split(' ')[0]}</span>
+          <button className="logout-btn" onClick={logout}><SignOut/> Sign Out</button>
+        </div>
+      </nav>
+      <div className="page">
+        <div className={`status-card ${sc(status)}`}>
+          <div className="s-icon">{status==='GREEN'?<CheckOk/>:status==='YELLOW'?<TriWarn/>:<Pulse/>}</div>
+          <div className="s-title">{sl(status)}</div>
+          <div className="s-sub">{ss(status)}</div>
+          {alerts.length>0&&<div className="alert-list">{alerts.map((a,i)=><div key={i} className="alert-item"><span className={`dot ${sc(status)}`}></span>{a}</div>)}</div>}
+        </div>
+
+        {emrg==='none'&&<button className="emrg-btn" onClick={()=>setEmrg('confirm')}><Phone/>Emergency — Call for Help</button>}
+        {emrg==='confirm'&&<div className="emrg-confirm"><h4>⚠️ Confirm Emergency Alert</h4><p>This will notify your medical team immediately and move you to the top of the priority list. Only use in a genuine emergency.</p><div className="emrg-btns"><button className="emrg-cancel" onClick={()=>setEmrg('none')}>Cancel</button><button className="emrg-yes" onClick={triggerEmrg}>Yes, Alert Now</button></div></div>}
+        {emrg==='active'&&<div className="emrg-active"><div className="pulse-row"><div className="pulse-dot"></div><h4>Emergency Alert Sent</h4></div><p>Medical staff notified. Help is on the way. Stay calm.</p><button className="emrg-dismiss" onClick={()=>setEmrg('none')}>Cancel alert</button></div>}
+
+        <div className="card">
+          <div className="card-head"><h3>Wound Readings</h3><span>Adjust sliders to match your sensor</span></div>
+          <div className="card-body">
+            <div>
+              <div className="sensor-top">
+                <div className="sensor-label"><Drop/>Wound Acidity (pH)</div>
+                <div className="sensor-val"><span className="sensor-num">{ph.toFixed(1)}</span><span className="sensor-unit">pH</span><span className={`badge ${ph>7.2?'high':ph>6.8?'watch':'normal'}`}>{ph>7.2?'High':ph>6.8?'Watch':'Normal'}</span></div>
+              </div>
+              <input type="range" className="ph" min={4.0} max={9.0} step={0.1} value={ph} onChange={e=>setPh(parseFloat(e.target.value))}/>
+              <div className="slider-labels"><span>Acidic 4.0</span><span>Alkaline 9.0</span></div>
+            </div>
+            <div>
+              <div className="sensor-top">
+                <div className="sensor-label"><Therm/>Temperature</div>
+                <div className="sensor-val"><span className="sensor-num">{temp.toFixed(1)}</span><span className="sensor-unit">°C</span><span className={`badge ${temp>38?'high':temp>37.5?'watch':'normal'}`}>{temp>38?'High':temp>37.5?'Watch':'Normal'}</span></div>
+              </div>
+              <input type="range" className="temp" min={35.0} max={41.0} step={0.1} value={temp} onChange={e=>setTemp(parseFloat(e.target.value))}/>
+              <div className="slider-labels"><span>Low 35°C</span><span>High 41°C</span></div>
+            </div>
+            <div>
+              <div className="sensor-top">
+                <div className="sensor-label"><Radio/>Tissue Activity</div>
+                <div className="sensor-val"><span className="sensor-num">{prot}</span><span className="sensor-unit">RFU</span><span className={`badge ${prot>75?'high':prot>50?'watch':'normal'}`}>{prot>75?'High':prot>50?'Watch':'Normal'}</span></div>
+              </div>
+              <input type="range" className="prot" min={0} max={100} step={1} value={prot} onChange={e=>setProt(parseInt(e.target.value))}/>
+              <div className="slider-labels"><span>Low 0</span><span>High 100</span></div>
+            </div>
+            {saveMsg?<div className="save-ok">✓ Reading saved to Supabase</div>:
+              <button className="save-btn" onClick={handleSave} disabled={saveBusy}>
+                {saveBusy?<><Spinner cls="spin"/>Saving…</>:<><SaveIcon/>Save Reading</>}
+              </button>}
+          </div>
+        </div>
+
+        <div>
+          <button className="hist-toggle" onClick={()=>{setHistOpen(!histOpen);if(!histOpen)loadHist(user);}}>
+            <div className="left"><ClockIcon/><span>Reading History</span></div>
+            <svg viewBox="0 0 24 24" className={`chev ${histOpen?'open':''}`}><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          {histOpen&&<div className="hist-body"><div className="hist-inner">
+            {hist.length===0?<div className="empty-hist">No saved readings yet.</div>:hist.map((r,i)=>(
+              <div key={i} className={`h-item ${sc(r.status)}`}>
+                <div style={{display:'flex',alignItems:'center',gap:8}}>
+                  <span className={`dot ${sc(r.status)}`}></span>
+                  <div><div className={`h-status ${sc(r.status)}`}>{sl(r.status)}</div><div className="h-time">{new Date(r.timestamp).toLocaleString()}</div></div>
+                </div>
+                <div style={{textAlign:'right'}}><div className="h-vals">pH {r.ph} · {r.temp}°C · {r.prot} RFU</div><div className="h-score">Score: {r.score}/70</div></div>
+              </div>
+            ))}
+          </div></div>}
+        </div>
+      </div>
+    </div>
+  );
+
+  /* ADMIN */
+  if(view==='admin') return (
+    <div className="admin-body">
+      <nav className="admin-nav">
+        <div className="admin-brand"><Shield/><span className="brand">SWIPE <span>Connect</span></span><span className="admin-pill">ADMIN</span></div>
+        <div className="admin-nav-r">
+          <div className="db-badge" style={{color:'#34D399'}}><div className="db-dot"></div>Supabase</div>
+          <button className="refresh-btn" onClick={loadPatients}>↻ Refresh</button>
+          <button className="admin-logout" onClick={logout}><SignOut/> Sign Out</button>
+        </div>
+      </nav>
+      <div className="admin-tabs">
+        <button className={`a-tab ${aTab==='priority'?'active':''}`} onClick={()=>setATab('priority')}>Priority Monitor</button>
+        <button className={`a-tab ${aTab==='ai'?'active':''}`} onClick={()=>setATab('ai')}>AI Manager</button>
+      </div>
+      <div className="admin-page">
+        {aTab==='priority'&&<>
+          <div className="stats-grid">
+            <div className="stat-c"><div className="stat-v norm">{patients.length}</div><div className="stat-lbl">Total Patients</div></div>
+            <div className="stat-c"><div className="stat-v danger">{patients.filter(p=>p.status==='RED').length}</div><div className="stat-lbl">Critical</div></div>
+            <div className="stat-c"><div className="stat-v danger">{patients.filter(p=>p.emergency).length}</div><div className="stat-lbl">Emergency</div></div>
+          </div>
+          <div className="p-card">
+            <div className="p-card-head"><h3>Live Priority List</h3><span>{lastRef?`Updated ${lastRef.toLocaleTimeString()}`:'Loading…'}</span></div>
+            {patients.length===0?<div className="no-patients"><PersonIcon/><p>No patients yet. Patients need to log readings to appear here.</p></div>:
+              patients.map((p,i)=>(
+                <div key={i}>
+                  <div className={`pat-row ${p.emergency?'emrg-row':''}`} onClick={()=>setSelPat(selPat?.user_id===p.user_id?null:p)}>
+                    <div className="pat-l">
+                      <div className={`pat-rank ${i===0&&p.status==='RED'?'top':''}`}>#{i+1}</div>
+                      <div className={`live-dot ${p.emergency?'emrg':sc(p.status)}`}></div>
+                      <div className="pat-info">
+                        <h4>{p.user_name}{p.emergency&&<span className="e-badge">⚠️ EMERGENCY</span>}</h4>
+                        <p>Last update: {new Date(p.timestamp).toLocaleString()}</p>
+                      </div>
+                    </div>
+                    <div className="pat-r">
+                      <div><div className={`pat-st ${sc(p.status)}`}>{sl(p.status)}</div><div className="pat-sc">Score: {p.score}/70</div></div>
+                      <svg viewBox="0 0 24 24" className={`achev ${selPat?.user_id===p.user_id?'open':''}`}><polyline points="9 18 15 12 9 6"/></svg>
+                    </div>
+                  </div>
+                  {selPat?.user_id===p.user_id&&<div className="pat-detail">
+                    <div className="detail-grid">
+                      {[{lbl:'Wound pH',val:p.ph,ok:p.ph<=6.8},{lbl:'Temperature',val:p.temp+'°C',ok:p.temp<=37.5},{lbl:'Tissue Activity',val:p.prot+' RFU',ok:p.prot<=50}].map((m,j)=>(
+                        <div key={j} className={`d-metric ${m.ok?'ok':'bad'}`}><div className="d-val">{m.val}</div><div className="d-lbl">{m.lbl}</div></div>
+                      ))}
+                    </div>
+                    {(Array.isArray(p.alerts)?p.alerts:[]).map((a,j)=><div key={j} className="d-alert"><SmWarn/>{a}</div>)}
+                    {(!p.alerts||p.alerts.length===0)&&<div style={{fontSize:12,color:'#64748B',marginTop:8}}>All markers within normal range.</div>}
+                  </div>}
+                </div>
+              ))}
+          </div>
+        </>}
+
+        {aTab==='ai'&&<>
+          <div className="ai-hero">
+            <div className="ai-hero-top"><div className="ai-icon"><Pulse/></div><h3>AI Clinical Manager</h3></div>
+            <p>Powered by Claude AI. Reads live patient data from Supabase and delivers prioritized clinical recommendations in real time.</p>
+            <button className="ai-run-btn" onClick={runAI} disabled={aiLoad||patients.length===0}>
+              {aiLoad?<><Spinner cls="spin"/>Analyzing…</>:<><ChartBar/>Run AI Analysis</>}
+            </button>
+          </div>
+          {aiText&&<div className="ai-result">
+            <div className="ai-result-head"><div className="ai-rdot"></div><h4>Analysis Complete — {new Date().toLocaleTimeString()}</h4></div>
+            <div className="ai-text">{aiText}</div>
+          </div>}
+          <div className="ai-pats">
+            <h4>Patients in Analysis ({patients.length})</h4>
+            {patients.length===0?<div style={{padding:'20px 0',textAlign:'center',color:'var(--admin-muted)',fontSize:13}}>No patients to analyze.</div>:
+              patients.map((p,i)=>(
+                <div key={i} className="ai-pat">
+                  <div className="ai-pat-l"><span className={`live-dot ${p.emergency?'emrg':sc(p.status)}`}></span><span>{p.user_name}</span>{p.emergency&&<span className="ai-emrg">EMERGENCY</span>}</div>
+                  <span className={`pat-st ${sc(p.status)}`} style={{fontSize:12}}>{p.status} · {p.score}/70</span>
+                </div>
+              ))}
+          </div>
+        </>}
+      </div>
+    </div>
+  );
+
+  return null;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
